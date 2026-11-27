@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+    <meta name="theme-color" content="#090e1a">
+    <title>RUBIK 21 — To The Hero Adel Elsagher</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="app">
+        <header>
+            <div class="brand">
+                <div class="logo">👑</div>
+                <div>
+                    <div class="title-row">
+                        <h1>RUBIK <span id="titleNum">21</span></h1>
+                        <span class="dedication">To The Hero Adel Elsagher</span>
+                    </div>
+                    <div class="sub" id="subTitle">إهداء خاص تقديراً لمسيرة حافلة · مكعب 21×21</div>
+                </div>
+            </div>
+            <div class="badge" id="badgeSize">21 × 21</div>
+        </header>
+
+        <div class="size-box">
+            <div class="size-head">
+                <b>اختر حجم المكعب:</b>
+                <span>من 21×21 إلى 30×30</span>
+            </div>
+            <div class="size-grid" id="sizeGrid">
+                <button type="button" class="s-btn active" data-n="21">21×21</button>
+                <button type="button" class="s-btn" data-n="22">22×22</button>
+                <button type="button" class="s-btn" data-n="23">23×23</button>
+                <button type="button" class="s-btn" data-n="24">24×24</button>
+                <button type="button" class="s-btn" data-n="25">25×25</button>
+                <button type="button" class="s-btn" data-n="26">26×26</button>
+                <button type="button" class="s-btn" data-n="27">27×27</button>
+                <button type="button" class="s-btn" data-n="28">28×28</button>
+                <button type="button" class="s-btn" data-n="29">29×29</button>
+                <button type="button" class="s-btn" data-n="30">30×30</button>
+            </div>
+        </div>
+
+        <div class="stage">
+            <canvas id="cube"></canvas>
+            <div class="hint">اسحب على المربع بدقة لتحريك صفّه · اسحب بالخارج لتدوير الزاوية</div>
+            <div class="win-banner" id="winBanner">
+                <div class="win-trophy">🏆</div>
+                <h2>عاش يا بطل!</h2>
+                <p>تحية تقدير واحترام لـ <strong>Adel Elsagher</strong> على إتمام التحدي بنجاح</p>
+                <button type="button" class="win-btn" id="closeWin">متابعة اللعب</button>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat"><span>عدد الحركات</span><strong id="moves">0</strong></div>
+            <div class="stat"><span>الوقت</span><strong id="time">00:00</strong></div>
+        </div>
+
+        <section class="panel">
+            <div class="title">
+                <b>أدوات التحكم والتحدّي</b>
+                <small id="status">جاهز للعب</small>
+            </div>
+            <div class="utility utility-4">
+                <button type="button" id="scramble">🎲 خلط عشوائي</button>
+                <button type="button" id="undo">↩️ تراجع</button>
+                <button type="button" id="centerView">🎯 توسيط</button>
+                <button type="button" id="reset">⟲ إعادة ضبط</button>
+            </div>
+            <div class="sub-actions">
+                <button type="button" class="ghost-btn" id="resetTime">◷ تصفير الوقت</button>
+                <button type="button" class="ghost-btn" id="soundToggle">🔊 الصوت: شغال</button>
+            </div>
+            <p class="note" id="msg">أهلاً بك يا بطل! اختر المقاس المناسب، واسحب أي مربع لتحريك صفّه بهدوء ودقة.</p>
+        </section>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
