@@ -1,5 +1,5 @@
 (() => {
-    // ألوان كلاسيكية وقورة ومريحة للعين: قرمزي عميق، عنبر دافئ، عاجي ناعم، ذهبي كهرماني، زمردي هادئ، أزرق ياقوتي
+    // ألوان كلاسيكية وقورة ومريحة للعين
     const PALETTE = ['#c93b4b', '#d97b29', '#efeae0', '#deb238', '#228b63', '#2f65b5'];
     const AXES = [
         { axis: 0, sign: 1 }, { axis: 0, sign: -1 },
@@ -9,7 +9,7 @@
 
     let N = 21, H = 10;
     let moves = 0, seconds = 0, ticking = false, timer = null, busy = false;
-    let yaw = -0.65, pitch = 0.48, velYaw = 0, velPitch = 0;
+    let yaw = -0.62, pitch = 0.44, velYaw = 0, velPitch = 0;
     let anim = null;
     let dirty = true;
     let soundEnabled = true;
@@ -158,16 +158,55 @@
     }
     new ResizeObserver(resize).observe(canvas);
 
+    // إسقاط متوازي/بعيد شبه متساوي القياس يمنع أي انتفاخ أو شكل "بطاطسايا" ويحافظ على استقامة الخطوط
+    function projectPoint(x, y, z, cy, sy, cp, sp, camDist, scale, cx0, cy0) {
+        const x1 = x * cy - z * sy;
+        const z1 = x * sy + z * cy;
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const persp = camDist / (camDist - z2);
+        return [cx0 + x1 * scale * persp, cy0 - y2 * scale * persp, z2];
+    }
+
+    function getBasisForNormal(vx, vy, vz, ht) {
+        if (vx > 0.5) return [0, ht, 0, 0, 0, ht];
+        if (vx < -0.5) return [0, 0, ht, 0, ht, 0];
+        if (vy > 0.5) return [0, 0, ht, ht, 0, 0];
+        if (vy < -0.5) return [ht, 0, 0, 0, 0, ht];
+        if (vz > 0.5) return [ht, 0, 0, 0, ht, 0];
+        return [0, ht, 0, ht, 0, 0];
+    }
+
+    function shadeHex(hex, factor) {
+        const num = parseInt(hex.slice(1), 16);
+        const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+        const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+        const b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+        return `rgb(${r},${g},${b})`;
+    }
+
     function draw() {
         if (!W || !Ht) return;
         ctx.clearRect(0, 0, W, Ht);
 
         const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-        const scale = (Math.min(W, Ht) * 0.82) / (N + 3.2);
+        // مسافة كاميرا بعيدة نسبياً عشان الخطوط تفضل مستقيمة ومكعب هندسي سليم 100%
+        const camDist = (N + 2) * 14;
+        const scale = (Math.min(W, Ht) * 0.78) / (N + 2.8);
         const cx0 = W * 0.5, cy0 = Ht * 0.5;
-        const ht = 0.465;
+        const ht = 0.455;
 
-        const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+        const faceNormals = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+        const faceShades = faceNormals.map(fn => {
+            const x1 = fn[0] * cy - fn[2] * sy;
+            const z1 = fn[0] * sy + fn[2] * cy;
+            const y2 = fn[1] * cp - z1 * sp;
+            const z2 = fn[1] * sp + z1 * cp;
+            const light = Math.max(0, x1 * -0.18 + y2 * 0.38 + z2 * 0.90);
+            return 0.88 + light * 0.14;
+        });
+
+        const shadedPaths = Array.from({ length: 36 }, () => new Path2D());
         const borderPath = new Path2D();
         visibleQuads.length = 0;
 
@@ -200,16 +239,13 @@
                 }
             }
 
+            // فحص المواجهة للعين بدقة
+            const rvx = vx * cy - vz * sy;
             const rvz = vx * sy + vz * cy;
             const fz = vy * sp + rvz * cp;
-            if (fz < -0.05) continue;
+            if (fz <= 0.02) continue;
 
-            const cX = x + vx * 0.505, cY = y + vy * 0.505, cZ = z + vz * 0.505;
-            let ux = 0, uy = 0, uz = 0, wx = 0, wy = 0, wz = 0;
-            if (Math.abs(vx) > 0.5) { uz = ht; wy = ht; }
-            else if (Math.abs(vy) > 0.5) { ux = ht; wz = ht; }
-            else { ux = ht; wy = ht; }
-
+            let [ux, uy, uz, wx, wy, wz] = getBasisForNormal(vx, vy, vz, ht);
             if (isMoving) {
                 if (aAxis === 0) {
                     let t1 = aC * uy - aS * uz, t2 = aS * uy + aC * uz; uy = t1; uz = t2;
@@ -223,51 +259,59 @@
                 }
             }
 
-            const rcX = cX * cy - cZ * sy, rcZ = cX * sy + cZ * cy;
-            const scx = cx0 + rcX * scale, scy = cy0 - (cY * cp - rcZ * sp) * scale;
+            const cX = x + vx * 0.504, cY = y + vy * 0.504, cZ = z + vz * 0.504;
+            const p0 = projectPoint(cX - ux - wx, cY - uy - wy, cZ - uz - wz, cy, sy, cp, sp, camDist, scale, cx0, cy0);
+            const p1 = projectPoint(cX + ux - wx, cY + uy - wy, cZ + uz - wz, cy, sy, cp, sp, camDist, scale, cx0, cy0);
+            const p2 = projectPoint(cX + ux + wx, cY + uy + wy, cZ + uz + wz, cy, sy, cp, sp, camDist, scale, cx0, cy0);
+            const p3 = projectPoint(cX - ux + wx, cY - uy + wy, cZ - uz + wz, cy, sy, cp, sp, camDist, scale, cx0, cy0);
 
-            const ruX = ux * cy - uz * sy, ruZ = ux * sy + uz * cy;
-            const sux = ruX * scale, suy = -(uy * cp - ruZ * sp) * scale;
+            let fIdx = 0;
+            if (vx > 0.5) fIdx = 0;
+            else if (vx < -0.5) fIdx = 1;
+            else if (vy > 0.5) fIdx = 2;
+            else if (vy < -0.5) fIdx = 3;
+            else if (vz > 0.5) fIdx = 4;
+            else fIdx = 5;
 
-            const rwX = wx * cy - wz * sy, rwZ = wx * sy + wz * cy;
-            const swx = rwX * scale, swy = -(wy * cp - rwZ * sp) * scale;
-
-            const p0x = scx - sux - swx, p0y = scy - suy - swy;
-            const p1x = scx + sux - swx, p1y = scy + suy - swy;
-            const p2x = scx + sux + swx, p2y = scy + suy + swy;
-            const p3x = scx - sux + swx, p3y = scy - suy + swy;
+            const quadObj = {
+                i, c: col[i], fIdx,
+                depth: (p0[2] + p1[2] + p2[2] + p3[2]) * 0.25,
+                p0x: p0[0], p0y: p0[1], p1x: p1[0], p1y: p1[1],
+                p2x: p2[0], p2y: p2[1], p3x: p3[0], p3y: p3[1]
+            };
 
             if (hasAnim) {
-                const depth = cY * sp + rcZ * cp;
-                animList.push({ c: col[i], depth, p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y });
+                animList.push(quadObj);
             } else {
-                const p = paths[col[i]];
-                p.moveTo(p0x, p0y); p.lineTo(p1x, p1y); p.lineTo(p2x, p2y); p.lineTo(p3x, p3y); p.closePath();
-                borderPath.moveTo(p0x, p0y); borderPath.lineTo(p1x, p1y); borderPath.lineTo(p2x, p2y); borderPath.lineTo(p3x, p3y); borderPath.closePath();
-                visibleQuads.push({ i, scx, scy, p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y });
+                const p = shadedPaths[col[i] * 6 + fIdx];
+                p.moveTo(p0[0], p0[1]); p.lineTo(p1[0], p1[1]); p.lineTo(p2[0], p2[1]); p.lineTo(p3[0], p3[1]); p.closePath();
+                borderPath.moveTo(p0[0], p0[1]); borderPath.lineTo(p1[0], p1[1]); borderPath.lineTo(p2[0], p2[1]); borderPath.lineTo(p3[0], p3[1]); borderPath.closePath();
+                visibleQuads.push(quadObj);
             }
         }
 
         if (hasAnim) {
             animList.sort((a, b) => a.depth - b.depth);
-            ctx.lineWidth = 0.5;
-            ctx.strokeStyle = '#090e1a';
+            ctx.lineWidth = N >= 26 ? 0.35 : 0.5;
+            ctx.strokeStyle = '#18243b';
             for (let k = 0; k < animList.length; k++) {
                 const q = animList[k];
                 ctx.beginPath();
                 ctx.moveTo(q.p0x, q.p0y); ctx.lineTo(q.p1x, q.p1y); ctx.lineTo(q.p2x, q.p2y); ctx.lineTo(q.p3x, q.p3y);
                 ctx.closePath();
-                ctx.fillStyle = PALETTE[q.c];
+                ctx.fillStyle = shadeHex(PALETTE[q.c], faceShades[q.fIdx]);
                 ctx.fill();
                 ctx.stroke();
             }
         } else {
             for (let c = 0; c < 6; c++) {
-                ctx.fillStyle = PALETTE[c];
-                ctx.fill(paths[c]);
+                for (let f = 0; f < 6; f++) {
+                    ctx.fillStyle = shadeHex(PALETTE[c], faceShades[f]);
+                    ctx.fill(shadedPaths[c * 6 + f]);
+                }
             }
-            ctx.lineWidth = N >= 26 ? 0.45 : 0.65;
-            ctx.strokeStyle = '#090e1a';
+            ctx.lineWidth = N >= 26 ? 0.35 : 0.5;
+            ctx.strokeStyle = '#18243b';
             ctx.stroke(borderPath);
         }
     }
@@ -286,7 +330,7 @@
         }
         if (!draggingView && (Math.abs(velYaw) > 0.0002 || Math.abs(velPitch) > 0.0002)) {
             yaw += velYaw;
-            pitch = Math.max(-1.3, Math.min(1.3, pitch + velPitch));
+            pitch = Math.max(-1.35, Math.min(1.35, pitch + velPitch));
             velYaw *= 0.86;
             velPitch *= 0.86;
             dirty = true;
@@ -319,15 +363,13 @@
         return true;
     }
 
-    function applyLayerInstant(faceIdx, layer, dir) {
-        const { axis, sign } = AXES[faceIdx];
-        const target = sign * (H - layer + 1);
-        const angle = (sign === 1 ? -1 : 1) * dir * Math.PI / 2;
+    function applySliceInstant(axis, targetCoord, quarterTurns) {
+        const angle = quarterTurns * Math.PI * 0.5;
         const c = Math.round(Math.cos(angle)), s = Math.round(Math.sin(angle));
 
         for (let i = 0; i < count; i++) {
             const coord = axis === 0 ? px[i] : (axis === 1 ? py[i] : pz[i]);
-            if (Math.abs(coord - target) < 0.05) {
+            if (Math.abs(coord - targetCoord) < 0.05) {
                 if (axis === 0) {
                     const y = py[i], z = pz[i]; py[i] = c * y - s * z; pz[i] = s * y + c * z;
                     const vy = ny[i], vz = nz[i]; ny[i] = c * vy - s * vz; nz[i] = s * vy + c * vz;
@@ -343,18 +385,18 @@
         dirty = true;
     }
 
-    function rotateLayerAnimated(faceIdx, layer, dir, onComplete) {
-        historyStack.push({ faceIdx, layer, dir });
+    function rotateSliceAnimated(axis, targetCoord, quarterTurns, onComplete) {
+        historyStack.push({ axis, targetCoord, quarterTurns });
         if (historyStack.length > 200) historyStack.shift();
         playClickSound();
 
-        const { axis, sign } = AXES[faceIdx];
-        const target = sign * (H - layer + 1);
-        const angle = (sign === 1 ? -1 : 1) * dir * Math.PI / 2;
         anim = {
-            axis, target, angle, cur: 0,
+            axis,
+            target: targetCoord,
+            angle: quarterTurns * Math.PI * 0.5,
+            cur: 0,
             done: () => {
-                applyLayerInstant(faceIdx, layer, dir);
+                applySliceInstant(axis, targetCoord, quarterTurns);
                 if (onComplete) onComplete();
             }
         };
@@ -393,48 +435,56 @@
                 return visibleQuads[k].i;
             }
         }
-        let bestIdx = -1, minDist = 8 * 8;
-        for (let k = visibleQuads.length - 1; k >= 0; k--) {
-            const q = visibleQuads[k];
-            const d = (q.scx - x) * (q.scx - x) + (q.scy - y) * (q.scy - y);
-            if (d < minDist) {
-                minDist = d;
-                bestIdx = q.i;
-            }
-        }
-        return bestIdx;
+        return -1;
     }
 
     function swipeTurn(sIdx, dx, dy) {
         const length = Math.hypot(dx, dy);
-        if (length < 10) return false;
-        const snx = nx[sIdx], sny = ny[sIdx], snz = nz[sIdx];
-        const candidates = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+        if (length < 9) return false;
+
+        const snx = Math.round(nx[sIdx]), sny = Math.round(ny[sIdx]), snz = Math.round(nz[sIdx]);
         const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
 
-        let best = null, bestScore = -1;
-        for (const d of candidates) {
-            if (Math.abs(d[0] * snx + d[1] * sny + d[2] * snz) > 0.05) continue;
-            const rx = d[0] * cy - d[2] * sy, rz = d[0] * sy + d[2] * cy;
-            const sx = rx, sy2 = -(d[1] * cp - rz * sp), den = Math.hypot(sx, sy2) || 1;
-            const score = (dx * sx + dy * sy2) / (length * den);
-            if (Math.abs(score) > bestScore) { bestScore = Math.abs(score); best = { d, score }; }
+        const tangents = [
+            [1, 0, 0], [-1, 0, 0],
+            [0, 1, 0], [0, -1, 0],
+            [0, 0, 1], [0, 0, -1]
+        ].filter(t => (t[0] * snx + t[1] * sny + t[2] * snz) === 0);
+
+        let bestT = null, bestDot = 0.25;
+        const ndx = dx / length, ndy = dy / length;
+
+        for (const t of tangents) {
+            const x1 = t[0] * cy - t[2] * sy;
+            const z1 = t[0] * sy + t[2] * cy;
+            const y2 = t[1] * cp - z1 * sp;
+            const sx = x1;
+            const sy2 = -y2;
+            const sLen = Math.hypot(sx, sy2);
+            if (sLen < 0.05) continue;
+            const score = (ndx * sx + ndy * sy2) / sLen;
+            if (score > bestDot) {
+                bestDot = score;
+                bestT = t;
+            }
         }
-        if (!best || bestScore < 0.28) return false;
 
-        const d = best.score >= 0 ? best.d : best.d.map(v => -v);
-        const a = [sny * d[2] - snz * d[1], snz * d[0] - snx * d[2], snx * d[1] - sny * d[0]];
-        const idx = a.findIndex(v => Math.abs(v) > 0.5);
-        if (idx < 0) return false;
+        if (!bestT) return false;
 
-        const axisSign = Math.round(a[idx]);
-        const faceIdx = idx * 2 + (axisSign > 0 ? 0 : 1);
-        const pCoord = idx === 0 ? px[sIdx] : (idx === 1 ? py[sIdx] : pz[sIdx]);
-        const layer = Math.round(H - Math.abs(pCoord) + 1);
-        const dir = -axisSign;
+        const rotAxisVec = [
+            sny * bestT[2] - snz * bestT[1],
+            snz * bestT[0] - snx * bestT[2],
+            snx * bestT[1] - sny * bestT[0]
+        ];
+
+        const axis = rotAxisVec.findIndex(v => Math.abs(v) > 0.5);
+        if (axis < 0) return false;
+
+        const quarterTurns = Math.round(rotAxisVec[axis]);
+        const targetCoord = axis === 0 ? px[sIdx] : (axis === 1 ? py[sIdx] : pz[sIdx]);
 
         startTimer();
-        rotateLayerAnimated(faceIdx, layer, dir, finishMove);
+        rotateSliceAnimated(axis, targetCoord, quarterTurns, finishMove);
         return true;
     }
 
@@ -480,7 +530,7 @@
             velYaw = dx * 0.009;
             velPitch = dy * 0.009;
             yaw += velYaw;
-            pitch = Math.max(-1.3, Math.min(1.3, pitch + velPitch));
+            pitch = Math.max(-1.35, Math.min(1.35, pitch + velPitch));
             gesture.cx = cx; gesture.cy = cy;
             dirty = true;
         } else if (gesture.type === 'slice' && !gesture.triggered && !anim && pointers.size === 1) {
@@ -495,7 +545,7 @@
         if (!pointers.has(e.pointerId)) return;
         if (gesture && gesture.type === 'slice' && !gesture.triggered && !anim && pointers.size === 1) {
             const dx = e.clientX - gesture.startX, dy = e.clientY - gesture.startY;
-            if (Math.hypot(dx, dy) >= 8) {
+            if (Math.hypot(dx, dy) >= 7) {
                 if (!swipeTurn(gesture.sIdx, dx, dy)) say('اسحب في اتجاه أوضح على المربع', 'جرّب مرة تانية');
             }
         }
@@ -508,7 +558,7 @@
     document.getElementById('undo').onclick = () => {
         if (busy || anim || historyStack.length === 0) return;
         const last = historyStack.pop();
-        applyLayerInstant(last.faceIdx, last.layer, -last.dir);
+        applySliceInstant(last.axis, last.targetCoord, -last.quarterTurns);
         playClickSound();
         moves = Math.max(0, moves - 1);
         updateStats();
@@ -517,14 +567,14 @@
     };
 
     document.getElementById('centerView').onclick = () => {
-        yaw = -0.65; pitch = 0.48; velYaw = 0; velPitch = 0;
+        yaw = -0.62; pitch = 0.44; velYaw = 0; velPitch = 0;
         dirty = true;
         say('تم توسيط زاوية الرؤية.', 'جاهز للعب');
     };
 
-    document.getElementById('soundToggle').onclick = btn => {
+    document.getElementById('soundToggle').onclick = function () {
         soundEnabled = !soundEnabled;
-        btn.textContent = soundEnabled ? '🔊 الصوت: شغال' : '🔇 الصوت: مكتوم';
+        this.textContent = soundEnabled ? '🔊 الصوت: شغال' : '🔇 الصوت: مكتوم';
     };
 
     document.getElementById('closeWin').onclick = () => {
@@ -551,13 +601,17 @@
         document.getElementById('winBanner').classList.remove('show');
         busy = true; stopTimer(); seconds = 0; moves = 0; historyStack = []; updateStats();
         say(`بنخلط مكعب ${N}×${N}...`, 'خلط');
-        let prev = -1;
+        let prevAxis = -1, prevCoord = 999;
         const steps = Math.max(45, N * 2);
         for (let i = 0; i < steps; i++) {
-            let f;
-            do { f = Math.floor(Math.random() * 6); } while (f === prev);
-            prev = f;
-            applyLayerInstant(f, 1 + Math.floor(Math.random() * N), Math.random() < 0.5 ? 1 : -1);
+            let axis, coord;
+            do {
+                axis = Math.floor(Math.random() * 3);
+                coord = Math.floor(Math.random() * N) - H;
+            } while (axis === prevAxis && Math.abs(coord - prevCoord) < 0.05);
+            prevAxis = axis;
+            prevCoord = coord;
+            applySliceInstant(axis, coord, Math.random() < 0.5 ? 1 : -1);
             await new Promise(r => setTimeout(r, 12));
         }
         busy = false;
